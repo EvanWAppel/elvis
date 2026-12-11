@@ -35,6 +35,17 @@ RUN python build_warehouse.py && dbt build --profiles-dir . --exclude-resource-t
 # dbt-native schema artifact at runtime. manifest.json is already produced above.
 RUN dbt docs generate --profiles-dir .
 
+# Fail the build if tiresias.yml drifted from the built marts (missing table,
+# renamed column, bad map-only column). Warnings don't fail it.
+RUN tiresias check
+
+# Fail the build if any page raises or shows st.error against the baked warehouse
+# (PLAT-DEMO-04). pytest is installed for this step only and removed after.
+# REQUIRE_WAREHOUSE turns the no-warehouse skip into a failure.
+RUN pip install --no-cache-dir pytest==9.1.1 \
+    && REQUIRE_WAREHOUSE=1 python -m pytest -q -p no:cacheprovider tests/python/test_page_smoke.py \
+    && pip uninstall -y pytest pluggy iniconfig
+
 # Railway injects $PORT at runtime; default to 8501 for local runs.
 EXPOSE 8501
 CMD streamlit run streamlit_app.py --server.port ${PORT:-8501} --server.address 0.0.0.0
