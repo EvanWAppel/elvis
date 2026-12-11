@@ -20,3 +20,4 @@ _site/
 # Local strategy/handoff briefs — keep untracked.
 RECRUITER-PRIMER.md
 TIRESIAS-PRD.md
+.DS_Store
