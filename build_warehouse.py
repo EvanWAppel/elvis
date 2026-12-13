@@ -736,7 +736,9 @@ def load_snhd(con: duckdb.DuckDBPyConnection) -> None:
         tmp_path = Path(tmp)
         zip_path = tmp_path / "restaurants.zip"
         log.info("Downloading SNHD bundle from %s ...", SNHD_ZIP_URL)
-        urllib.request.urlretrieve(SNHD_ZIP_URL, zip_path)
+        # SNHD 403s Python's default "Python-urllib" agent; send the shared one.
+        with _urlopen(SNHD_ZIP_URL, USER_AGENT) as r:
+            zip_path.write_bytes(r.read())
         with zipfile.ZipFile(zip_path) as zf:
             zf.extractall(tmp_path)
 
