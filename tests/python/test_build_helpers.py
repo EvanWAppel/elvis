@@ -5,6 +5,7 @@ import logging
 import math
 import zipfile
 
+import duckdb
 import pandas as pd
 import pytest
 
@@ -289,7 +290,7 @@ def test_load_snhd_downloads_with_user_agent_and_loads_bundle(monkeypatch):
         warehouse, "load_raw", lambda con, table, df: loaded.__setitem__(table, df)
     )
 
-    warehouse.load_snhd(None)
+    warehouse.load_snhd(duckdb.connect())
 
     assert seen["url"] == warehouse.SNHD_ZIP_URL
     assert seen["headers"] == warehouse.USER_AGENT
