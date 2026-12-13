@@ -246,3 +246,20 @@ def test_clv_water_points_drops_half_missing_coordinates(monkeypatch):
     pts = warehouse._clv_water_points()
     assert pts and all(lat is not None and lon is not None for lon, lat in pts)
     assert set(pts) == {(-115.1, 36.1)}
+
+
+# --- load_snhd download ---------------------------------------------------- #
+def test_load_snhd_sends_browser_user_agent(monkeypatch):
+    # SNHD answers 403 to Python's default "Python-urllib/x.y" agent (seen on the
+    # 2026-12-13 Railway build), so the bundle must go out with USER_AGENT.
+    seen: dict = {}
+
+    def fake_urlopen(url, headers=None, timeout=300):
+        seen["url"], seen["headers"] = url, headers
+        raise RuntimeError("stop after the request is built")
+
+    monkeypatch.setattr(warehouse, "_urlopen", fake_urlopen)
+    with pytest.raises(RuntimeError, match="stop after"):
+        warehouse.load_snhd(None)
+    assert seen["url"] == warehouse.SNHD_ZIP_URL
+    assert seen["headers"] == warehouse.USER_AGENT
