@@ -1,7 +1,9 @@
 """Pure helpers in build_warehouse.py, exercised with synthetic inputs only."""
 
+import io
 import logging
 import math
+import zipfile
 
 import pandas as pd
 import pytest
@@ -249,17 +251,51 @@ def test_clv_water_points_drops_half_missing_coordinates(monkeypatch):
 
 
 # --- load_snhd download ---------------------------------------------------- #
-def test_load_snhd_sends_browser_user_agent(monkeypatch):
+SNHD_FILES = [
+    "restaurant_inspections.csv",
+    "restaurant_establishments.csv",
+    "restaurant_inspection_types.csv",
+    "restaurant_violations.csv",
+]
+
+
+def test_load_snhd_downloads_with_user_agent_and_loads_bundle(monkeypatch):
     # SNHD answers 403 to Python's default "Python-urllib/x.y" agent (seen on the
     # 2026-12-13 Railway build), so the bundle must go out with USER_AGENT.
+    def no_network(*args, **kwargs):
+        raise AssertionError("load_snhd must download via _urlopen, not raw urllib")
+
+    monkeypatch.setattr(warehouse.urllib.request, "urlretrieve", no_network)
+    monkeypatch.setattr(warehouse.urllib.request, "urlopen", no_network)
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name in SNHD_FILES:
+            zf.writestr(name, f"contents of {name}")
     seen: dict = {}
 
     def fake_urlopen(url, headers=None, timeout=300):
         seen["url"], seen["headers"] = url, headers
-        raise RuntimeError("stop after the request is built")
+        return io.BytesIO(buf.getvalue())
 
+    def read_back(path):
+        return path.read_text()
+
+    loaded: dict = {}
     monkeypatch.setattr(warehouse, "_urlopen", fake_urlopen)
-    with pytest.raises(RuntimeError, match="stop after"):
-        warehouse.load_snhd(None)
+    monkeypatch.setattr(warehouse, "_read_delimited", read_back)
+    monkeypatch.setattr(warehouse, "_read_violations", read_back)
+    monkeypatch.setattr(
+        warehouse, "load_raw", lambda con, table, df: loaded.__setitem__(table, df)
+    )
+
+    warehouse.load_snhd(None)
+
     assert seen["url"] == warehouse.SNHD_ZIP_URL
     assert seen["headers"] == warehouse.USER_AGENT
+    assert loaded == {
+        "snhd_inspections": "contents of restaurant_inspections.csv",
+        "snhd_establishments": "contents of restaurant_establishments.csv",
+        "snhd_inspection_types": "contents of restaurant_inspection_types.csv",
+        "snhd_violations": "contents of restaurant_violations.csv",
+    }
